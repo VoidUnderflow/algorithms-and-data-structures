@@ -26,3 +26,8 @@ py-modules = ["LC_Python.SimpleProfiler"]
 dev = [
     "ruff>=0.15.5",
 ]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+
