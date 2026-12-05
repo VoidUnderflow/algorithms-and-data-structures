@@ -27,6 +27,12 @@ class Button(BaseModel):
     def push(self, curr_value: int) -> int:
         raise NotImplementedError
 
+    def push_p2(self, curr_value: int) -> int:
+        post_push = self.push(curr_value)
+        if len(str(post_push)) > 4:
+            return curr_value
+        return post_push
+
 
 class Append(Button):
     PATTERN = r"(?P<number>\d+)"
@@ -106,10 +112,33 @@ def p1(buttons: Buttons) -> int:
     return sum(overall_set)
 
 
+def p2(buttons: Buttons) -> int:
+    overall_set = set()
+    curr_set = {0}
+
+    while True:
+        next_set = set()
+        for num in curr_set:
+            for button in buttons:
+                next_num = button.push_p2(num)
+                if next_num != num and next_num not in overall_set:
+                    next_set.add(next_num)
+
+        if len(next_set) == 0:
+            break
+
+        overall_set = overall_set.union(next_set)
+        curr_set = next_set
+
+    return sum(overall_set)
+
+
 folder_path = Path(__file__).parent
 
-p1_example_buttons = Input.from_input(folder_path / "d5-example.txt").root
-print(p1(p1_example_buttons))
+example_buttons = Input.from_input(folder_path / "d5-example.txt").root
+print(p1(example_buttons))
+print(p2(example_buttons))
 
-p1_input_buttons = Input.from_input(folder_path / "d5-input.txt").root
-print(p1(p1_input_buttons))
+input_buttons = Input.from_input(folder_path / "d5-input.txt").root
+print(p1(input_buttons))
+print(p2(input_buttons))
