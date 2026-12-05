@@ -45,6 +45,16 @@ def p1(barcodes: Barcodes) -> int:
     return sum(calculate_min_cost(barcode) for barcode in barcodes)
 
 
+def p2(barcodes: Barcodes) -> int:
+    huge_barcode = "".join(barcodes)
+    return calculate_min_cost(huge_barcode)
+
+
 folder_path = Path(__file__).parent
 input = Input.from_input(folder_path / "d4-input.txt").root
-print(p1(input))
+
+example_input_2 = Input.from_input(folder_path / "d4-input-2.txt").root
+
+print(f"Part 1: {p1(input)}")
+print(f"Part 2 example: {p2(example_input_2)}")
+print(f"Part 2: {p2(input)}")
