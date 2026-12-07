@@ -1,5 +1,6 @@
-from pathlib import Path
 import re
+import numpy as np
+from pathlib import Path
 from typing import Annotated, ClassVar, Self
 from pydantic import (
     BeforeValidator,
@@ -94,9 +95,52 @@ class Graph(RootModel[Nodes]):
         raise ValueError(f"node has an unrecognized type: {node}")
 
 
+def _names(node: Node) -> list[str]:
+    match node:
+        case Relative(ref=ref):
+            return [node.name, ref]
+        case Between(name_1=name_1, name_2=name_2):
+            return [node.name, name_1, name_2]
+    return [node.name]
+
+
+def p2(nodes: list[AnyNode], target: str) -> Point:
+    # Collect all possible node names and assign an id to each.
+    names = sorted({name for node in nodes for name in _names(node)})
+    index = {name: i for i, name in enumerate(names)}
+
+    # Build an equation and solve it.
+    A = np.zeros((len(nodes), len(names)))
+    b = np.zeros((len(nodes), 2))
+
+    for nrow, node in enumerate(nodes):
+        node_idx = index[node.name]
+        match node:
+            case Absolute(x=x, y=y):
+                A[nrow, node_idx] += 1
+                b[nrow] = x, y
+            case Relative(dx=dx, dy=dy, ref=ref):
+                A[nrow, node_idx] += 1
+                A[nrow, index[ref]] -= 1
+                b[nrow] = dx, dy
+            case Between(name_1=name_1, name_2=name_2):
+                A[nrow, node_idx] += 2
+                A[nrow, index[name_1]] -= 1
+                A[nrow, index[name_2]] -= 1
+
+    solution, *_ = np.linalg.lstsq(A, b, rcond=None)
+    x, y = solution[index[target]]
+    return round(x), round(y)
+
+
 parent_folder = Path(__file__).parent
 example_graph = Graph.from_input(parent_folder / "d7-example.txt")
 input_graph = Graph.from_input(parent_folder / "d7-input.txt")
 
 print(example_graph.get_position("SHOVEL"))
 print(input_graph.get_position("SHOVEL"))
+
+nodes = AnyNodeList.validate_python(
+    (parent_folder / "d7-input.txt").read_text().splitlines()
+)
+print(p2(nodes, "X"))
