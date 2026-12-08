@@ -78,3 +78,11 @@ input = Input.from_file(parent_folder / "d8-input.txt")
 
 print(p1(example))
 print(p1(input))
+
+start_offset = 100000000000000
+
+example.pw_start += start_offset
+print(p1(example))
+
+input.pw_start += start_offset
+print(p1(input))
