@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, Self
-from operator import lt, gt
+from operator import gt, lt
 from pydantic import BaseModel, Field, RootModel, model_validator
 
 Range = tuple[int, int]
@@ -23,10 +23,7 @@ class Operation(BaseModel):
     def apply(self, acc: int) -> int:
         raise NotImplementedError
 
-    def reverse_apply(self, results: set[int]) -> set[int]:
-        raise NotImplementedError
-
-    def apply_range(self, in_range: Range) -> Range:
+    def reverse_apply_range(self, out_ranges: list[Range]) -> list[Range]:
         raise NotImplementedError
 
 
@@ -37,11 +34,10 @@ class Add(Operation):
     def apply(self, acc: int) -> int:
         return acc + self.number
 
-    def reverse_apply(self, results: set[int]) -> set[int]:
-        return {res - self.number for res in results}
-
-    def apply_range(self, in_range: Range) -> Range:
-        return in_range[0] + self.number, in_range[1] + self.number
+    def reverse_apply_range(self, out_ranges: list[Range]) -> list[Range]:
+        return [
+            (out_range[0] - self.number, out_range[1] - self.number) for out_range in out_ranges
+        ]
 
 
 class Subtract(Operation):
@@ -51,11 +47,10 @@ class Subtract(Operation):
     def apply(self, acc: int) -> int:
         return self.number - acc
 
-    def reverse_apply(self, results: set[int]) -> set[int]:
-        return {self.number - res for res in results}
-
-    def apply_range(self, in_range: Range) -> Range:
-        return self.number - in_range[1], self.number - in_range[0]
+    def reverse_apply_range(self, out_ranges: list[Range]) -> list[Range]:
+        return [
+            (self.number - out_range[1], self.number - out_range[0]) for out_range in out_ranges
+        ]
 
 
 COMPARE = {"<": lt, ">": gt}
@@ -66,44 +61,34 @@ class Conditional(Operation):
     comparator: Literal["<", ">"]
     threshold: int
 
+    @staticmethod
+    def merge_ranges(ranges: list[Range]) -> list[Range]:
+        merged: list[Range] = []
+        for current in sorted(ranges):
+            if current[0] > current[1]:
+                continue
+            if merged and current[0] <= merged[-1][1] + 1:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], current[1]))
+            else:
+                merged.append(current)
+        return merged
+
     def apply(self, acc: int) -> int:
         if COMPARE[self.comparator](acc, self.threshold):
             return super().apply(acc)
         return acc
 
-    def reverse_apply(self, results: set[int]) -> set[int]:
-        out = set()
-
-        candidates = super().reverse_apply(results)
-        for res in candidates:
-            if COMPARE[self.comparator](res, self.threshold):
-                out.add(res)
-
-        for res in results:
-            if not COMPARE[self.comparator](res, self.threshold):
-                out.add(res)
-
-        return out
-
-    def apply_range(self, in_range: Range) -> Range:
-        if self.comparator == "<":
-            meets_condition = (in_range[0], min(in_range[1], self.threshold - 1))
-            fails_condition = (max(in_range[0], self.threshold), in_range[1])
-        else:
-            meets_condition = (max(in_range[0], self.threshold + 1), in_range[1])
-            fails_condition = (in_range[0], min(in_range[1], self.threshold))
-
-        if meets_condition[0] > meets_condition[1]:
-            return fails_condition
-
-        transformed = super().apply_range(meets_condition)
-        if fails_condition[0] > fails_condition[1]:
-            return transformed
-
-        return (
-            min(transformed[0], fails_condition[0]),
-            max(transformed[1], fails_condition[1]),
-        )
+    def reverse_apply_range(self, out_ranges: list[Range]) -> list[Range]:
+        in_ranges: list[Range] = []
+        for out_range in out_ranges:
+            reversed_range = super().reverse_apply_range([out_range])[0]
+            if self.comparator == "<":
+                in_ranges.append((reversed_range[0], min(reversed_range[1], self.threshold - 1)))
+                in_ranges.append((max(out_range[0], self.threshold), out_range[1]))
+            else:
+                in_ranges.append((max(reversed_range[0], self.threshold + 1), reversed_range[1]))
+                in_ranges.append((out_range[0], min(out_range[1], self.threshold)))
+        return self.merge_ranges(in_ranges)
 
 
 class AddIf(Conditional, Add):
@@ -131,31 +116,19 @@ def p1(acc: int, ops: list[AnyOperation]):
     return acc
 
 
-def _p2(ops: list[AnyOperation], cheat_lower: int, cheat_higher: int) -> int:
-    reach: list[Range] = [(-cheat_lower, cheat_higher)]  # pyright: ignore
-    for op in ops:
-        reach.append(op.apply_range(reach[-1]))
-
-    results = {2026}
-    for idx in range(len(ops) - 1, -1, -1):
-        results = ops[idx].reverse_apply(results)
-        lower, higher = reach[idx]
-        results = {res for res in results if lower <= res <= higher}
-    return len(results)
-
-
-def p2(ops: list[AnyOperation], pos_cheat_lower: int, pos_cheat_higher: int) -> int:
-    return _p2(ops, pos_cheat_lower, pos_cheat_higher) + _p2(
-        ops, -pos_cheat_higher, -pos_cheat_lower
-    )
+def p2(ops: list[AnyOperation]) -> int:
+    ranges: list[Range] = [(2026, 2026)]
+    for op in reversed(ops):
+        ranges = op.reverse_apply_range(ranges)
+    return sum(current[1] - current[0] + 1 for current in ranges)
 
 
 parent_path = Path(__file__).parent
 example = Operations.read_input(parent_path / "d11-example.txt")
 input = Operations.read_input(parent_path / "d11-input.txt")
 
-# print(p1(2026, example.root))
-# print(p1(2026, input.root))
+print(p1(2026, example.root))
+print(p1(2026, input.root))
 
-# print(p2(example.root, 1000))
-print(p2(input.root, 100000, 1000000))
+print(p2(example.root))
+print(p2(input.root))
